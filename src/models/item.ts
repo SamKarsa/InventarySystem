@@ -7,6 +7,7 @@ export interface Item {
     name: string;
     type: ItemType;
     status: ItemStatus;
+    stock: number;
     unitPrice: number;
     notes?: string;
     categoryId?: string;
