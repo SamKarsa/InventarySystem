@@ -2,7 +2,17 @@ import { useState } from "react";
 import reactLogo from "./assets/react.svg";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
+import InventoryPage from "./features/inventory/InventoryPage";
 
+export default function App() {
+  return <InventoryPage />;
+}
+
+import { getDbPath } from "./storage/paths";
+// ...
+console.log("DB PATH:", await getDbPath());
+
+/*
 function App() {
   const [greetMsg, setGreetMsg] = useState("");
   const [name, setName] = useState("");
@@ -48,4 +58,4 @@ function App() {
   );
 }
 
-export default App;
+export default App;*/
