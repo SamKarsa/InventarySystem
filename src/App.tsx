@@ -1,61 +1,44 @@
 import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import AppLayout from "./components/layout/AppLayout";
 import InventoryPage from "./features/inventory/InventoryPage";
 
-export default function App() {
-  return <InventoryPage />;
-}
+type Page = "dashboard" | "inventory" | "quotes";
 
-import { getDbPath } from "./storage/paths";
-// ...
-console.log("DB PATH:", await getDbPath());
-
-/*
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
-
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
-
+function DashboardPage() {
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+    <div className="flex flex-col gap-2">
+      <h1 className="text-xl font-semibold text-stone-800">Dashboard</h1>
+      <p className="text-sm text-stone-400">Próximamente — resumen del negocio.</p>
+    </div>
   );
 }
 
-export default App;*/
+function QuotesPage() {
+  return (
+    <div className="flex flex-col gap-2">
+      <h1 className="text-xl font-semibold text-stone-800">Cotizaciones</h1>
+      <p className="text-sm text-stone-400">Próximamente — gestión de cotizaciones.</p>
+    </div>
+  );
+}
+
+export default function App() {
+  const [activePage, setActivePage] = useState<Page>("dashboard");
+
+  function renderPage() {
+    switch (activePage) {
+      case "dashboard":
+        return <DashboardPage />;
+      case "inventory":
+        return <InventoryPage />;
+      case "quotes":
+        return <QuotesPage />;
+    }
+  }
+
+  return (
+    <AppLayout activePage={activePage} onNavigate={setActivePage}>
+      {renderPage()}
+    </AppLayout>
+  );
+}
