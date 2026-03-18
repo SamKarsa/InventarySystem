@@ -100,8 +100,9 @@ export default function InventoryPage() {
 
   const canSave =
     form.name.trim().length > 0 &&
-    form.stock !== "" && Number(form.stock) >= 0 &&
-    form.unitPrice !== "" && Number(form.unitPrice) >= 0;
+    form.name.trim().length <= 60 &&
+    form.stock !== "" && Number(form.stock) >= 0 && Number(form.stock) <= 99999 &&
+    form.unitPrice !== "" && Number(form.unitPrice) >= 0 && Number(form.unitPrice) <= 999999999;
 
   async function onSave() {
     if (!canSave) return;
@@ -242,7 +243,7 @@ export default function InventoryPage() {
             )}
           </div>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full text-sm table-fixed">
             <thead>
               <tr className="border-b border-stone-100 bg-stone-50">
                 <th className="text-left text-xs font-semibold text-stone-400 uppercase tracking-wide px-5 py-3">Nombre</th>
@@ -257,14 +258,18 @@ export default function InventoryPage() {
             <tbody className="divide-y divide-stone-50">
               {filtered.map((item) => (
                 <tr key={item.id} className="hover:bg-stone-50 transition-colors group">
-                  <td className="px-5 py-3.5">
-                    <div className="font-medium text-stone-800">{item.name}</div>
+                  <td className="px-5 py-3.5 max-w-[180px]">
+                    <div className="font-medium text-stone-800 truncate" title={item.name}>
+                      {item.name}
+                    </div>
                     {item.notes && (
-                      <div className="text-xs text-stone-400 mt-0.5 truncate max-w-[200px]">{item.notes}</div>
+                      <div className="text-xs text-stone-400 mt-0.5 truncate" title={item.notes}>
+                        {item.notes}
+                      </div>
                     )}
                   </td>
-                  <td className="px-4 py-3.5">
-                    <span className="text-stone-500 text-xs">
+                  <td className="px-4 py-3.5 max-w-[120px]">
+                    <span className="text-stone-500 text-xs truncate block">
                       {getCategoryName(item.categoryId) || <span className="text-stone-300">—</span>}
                     </span>
                   </td>
@@ -279,7 +284,7 @@ export default function InventoryPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3.5 text-right font-medium text-stone-700">{item.stock}</td>
-                  <td className="px-4 py-3.5 text-right font-medium text-stone-700">
+                  <td className="px-4 py-3.5 text-right font-medium text-stone-700 max-w-[120px] truncate">
                     ${item.unitPrice.toLocaleString("es-CO")}
                   </td>
                   <td className="px-4 py-3.5">
@@ -331,6 +336,7 @@ export default function InventoryPage() {
             <label className="text-xs font-semibold text-stone-500 uppercase tracking-wide">Nombre</label>
             <input
               type="text"
+              maxLength={60}
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               placeholder="Ej: Silla Tiffany Blanca"
@@ -425,6 +431,7 @@ export default function InventoryPage() {
               Notas <span className="text-stone-300 normal-case font-normal">(opcional)</span>
             </label>
             <textarea
+              maxLength={300}
               value={form.notes}
               onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
               placeholder="Descripción, observaciones..."
@@ -472,6 +479,7 @@ export default function InventoryPage() {
           <div className="flex gap-2">
             <input
               type="text"
+              maxLength={40}
               value={newCatName}
               onChange={(e) => setNewCatName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && onCreateCategory()}
