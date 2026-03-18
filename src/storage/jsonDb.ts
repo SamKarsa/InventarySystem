@@ -4,6 +4,7 @@ import { getDbPath } from "./paths";
 import type { Item } from "../models/item";
 import type { Quote } from "../models/quote";
 import type { Category } from "../models/category";
+import type { Distribution } from "../models/distribution";
 
 export type JsonDb = {
   meta: {
@@ -12,13 +13,22 @@ export type JsonDb = {
   items: Item[];
   quotes: Quote[];
   categories: Category[];
+  distributions: Distribution[];
 };
+
+const DEFAULT_DISTRIBUTIONS: Distribution[] = [
+  { id: "recepcion", name: "Recepción" },
+  { id: "principal", name: "Espacio principal" },
+  { id: "dulces", name: "Espacio de dulces" },
+  { id: "photobooth", name: "Photobooth" },
+];
 
 const DEFAULT_DB: JsonDb = {
   meta: { quoteSeq: 1 },
   items: [],
   quotes: [],
   categories: [],
+  distributions: DEFAULT_DISTRIBUTIONS,
 };
 
 export async function ensureDb(): Promise<void> {
@@ -44,6 +54,10 @@ export async function readDb(): Promise<JsonDb> {
       items: Array.isArray(parsed?.items) ? parsed.items : [],
       quotes: Array.isArray(parsed?.quotes) ? parsed.quotes : [],
       categories: Array.isArray(parsed?.categories) ? parsed.categories : [],
+      // Si el JSON ya existe pero no tiene distributions, carga los defaults
+      distributions: Array.isArray(parsed?.distributions) && parsed.distributions.length > 0
+        ? parsed.distributions
+        : DEFAULT_DISTRIBUTIONS,
     };
   } catch {
     await writeDb(DEFAULT_DB);

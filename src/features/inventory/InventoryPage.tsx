@@ -225,7 +225,7 @@ export default function InventoryPage() {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-stone-100 overflow-hidden flex-1">
+      <div className="bg-white rounded-xl border border-stone-100 overflow-y-auto flex-1">
         {loading ? (
           <div className="flex items-center justify-center h-48 text-stone-400 text-sm">Cargando...</div>
         ) : filtered.length === 0 ? (
