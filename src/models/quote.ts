@@ -1,4 +1,4 @@
-export type QuoteStatus = "borrador" | "enviada" | "confirmada";
+export type QuoteStatus = "borrador" | "enviada" | "confirmada" | "finalizada";
 
 export interface QuoteLine {
   id: string;

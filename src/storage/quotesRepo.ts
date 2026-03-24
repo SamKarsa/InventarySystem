@@ -78,3 +78,70 @@ export async function deleteQuote(id: string): Promise<void> {
     db.quotes = db.quotes.filter((q) => q.id !== id);
   });
 }
+
+export async function confirmQuote(quoteId: string): Promise<void> {
+  await updateDb((db) => {
+    const quoteIdx = db.quotes.findIndex((q) => q.id === quoteId);
+    if (quoteIdx === -1) throw new Error("Cotización no encontrada");
+
+    const quote = db.quotes[quoteIdx];
+    if (quote.status !== "borrador" && quote.status !== "enviada") {
+      throw new Error("Solo se pueden confirmar cotizaciones en borrador o enviadas");
+    }
+    if (quote.sections.length === 0 || quote.sections.every((s) => s.lines.length === 0)) {
+      throw new Error("La cotización no tiene items agregados");
+    }
+
+    // Sumar cantidades por item en todas las secciones
+    const itemQtys = new Map<string, number>();
+    for (const section of quote.sections) {
+      for (const line of section.lines) {
+        itemQtys.set(line.itemId, (itemQtys.get(line.itemId) ?? 0) + line.qty);
+      }
+    }
+
+    // Verificar stock suficiente
+    for (const [itemId, qty] of itemQtys) {
+      const item = db.items.find((i) => i.id === itemId);
+      if (!item) continue;
+      if (item.stock < qty) {
+        throw new Error(`Stock insuficiente para "${item.name}" (disponible: ${item.stock}, requerido: ${qty})`);
+      }
+    }
+
+    // Descontar stock
+    for (const [itemId, qty] of itemQtys) {
+      const itemIdx = db.items.findIndex((i) => i.id === itemId);
+      if (itemIdx !== -1) db.items[itemIdx].stock -= qty;
+    }
+
+    db.quotes[quoteIdx].status = "confirmada";
+    db.quotes[quoteIdx].updatedAt = new Date().toISOString();
+  });
+}
+
+export type ReturnEntry = {
+  itemId: string;
+  returnedQty: number;
+};
+
+export async function finalizeQuote(quoteId: string, returns: ReturnEntry[]): Promise<void> {
+  await updateDb((db) => {
+    const quoteIdx = db.quotes.findIndex((q) => q.id === quoteId);
+    if (quoteIdx === -1) throw new Error("Cotización no encontrada");
+
+    if (db.quotes[quoteIdx].status !== "confirmada") {
+      throw new Error("Solo se pueden finalizar cotizaciones confirmadas");
+    }
+
+    // Devolver stock de retornables
+    for (const ret of returns) {
+      if (ret.returnedQty <= 0) continue;
+      const itemIdx = db.items.findIndex((i) => i.id === ret.itemId);
+      if (itemIdx !== -1) db.items[itemIdx].stock += ret.returnedQty;
+    }
+
+    db.quotes[quoteIdx].status = "finalizada";
+    db.quotes[quoteIdx].updatedAt = new Date().toISOString();
+  });
+}

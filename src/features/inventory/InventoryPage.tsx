@@ -136,8 +136,13 @@ export default function InventoryPage() {
     const item = items.find((i) => i.id === id);
     if (!item) return;
     if (!confirm(`¿Eliminar "${item.name}"?`)) return;
-    await deleteItem(id);
-    await refresh();
+    try {
+      await deleteItem(id);
+    } catch (e: any) {
+      setError(e?.message ?? "Error al eliminar el item");
+    } finally {
+      await refresh();
+    }
   }
 
   async function onCreateCategory() {
@@ -156,8 +161,13 @@ export default function InventoryPage() {
     const cat = categories.find((c) => c.id === id);
     if (!cat) return;
     if (!confirm(`¿Eliminar la categoría "${cat.name}"? Los items asociados quedarán sin categoría.`)) return;
-    await deleteCategory(id);
-    await refresh();
+    try {
+      await deleteCategory(id);
+    } catch (e: any) {
+      setError(e?.message ?? "Error al eliminar la categoría");
+    } finally {
+      await refresh();
+    }
   }
 
   const getCategoryName = (id?: string) =>
@@ -195,6 +205,23 @@ export default function InventoryPage() {
           </button>
         </div>
       </div>
+
+      {/* Error de operación (delete, etc.) */}
+      {!panelOpen && !showCatManager && error && (
+        <div className="flex items-center justify-between gap-2 bg-red-50 border border-red-100 text-red-600 text-sm px-4 py-2.5 rounded-lg">
+          <div className="flex items-center gap-2">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            {error}
+          </div>
+          <button onClick={() => setError(null)} className="text-red-400 hover:text-red-600 transition-colors">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex items-center gap-3">
@@ -476,25 +503,30 @@ export default function InventoryPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-4">
-          <div className="flex gap-2">
-            <input
-              type="text"
-              maxLength={40}
-              value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && onCreateCategory()}
-              placeholder="Nueva categoría..."
-              className="flex-1 px-3 py-2 text-sm border border-stone-200 rounded-lg text-stone-800 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition"
-            />
-            <button
-              onClick={onCreateCategory}
-              disabled={!newCatName.trim() || catSaving}
-              className="px-3 py-2 bg-amber-400 hover:bg-amber-500 disabled:opacity-50 text-white rounded-lg transition-colors"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-            </button>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                maxLength={30}
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && onCreateCategory()}
+                placeholder="Nueva categoría..."
+                className="flex-1 px-3 py-2 text-sm border border-stone-200 rounded-lg text-stone-800 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition"
+              />
+              <button
+                onClick={onCreateCategory}
+                disabled={!newCatName.trim() || catSaving}
+                className="px-3 py-2 bg-amber-400 hover:bg-amber-500 disabled:opacity-50 text-white rounded-lg transition-colors"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              </button>
+            </div>
+            <span className={`text-xs text-right ${newCatName.length >= 28 ? "text-amber-500" : "text-stone-300"}`}>
+              {newCatName.length}/30
+            </span>
           </div>
 
           {categories.length === 0 ? (
