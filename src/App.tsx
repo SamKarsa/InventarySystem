@@ -1,18 +1,9 @@
 import { useState } from "react";
 import AppLayout from "./components/layout/AppLayout";
+import DashboardPage from "./features/dashboard/DashboardPage";
 import InventoryPage from "./features/inventory/InventoryPage";
 import QuotesPage from "./features/quotes/QuotesPage";
 import QuoteDetailPage from "./features/quotes/QuoteDetailPage";
-
-
-function DashboardPage() {
-  return (
-    <div className="flex flex-col gap-2">
-      <h1 className="text-xl font-semibold text-stone-800">Dashboard</h1>
-      <p className="text-sm text-stone-400">Próximamente — resumen del negocio.</p>
-    </div>
-  );
-}
 
 export type NavPage = "dashboard" | "inventory" | "quotes";
 
@@ -34,7 +25,7 @@ export default function App() {
   function renderPage() {
     switch (nav.page) {
       case "dashboard":
-        return <DashboardPage />;
+        return <DashboardPage onOpenQuote={(id) => navigateTo({ page: "quoteDetail", quoteId: id })} />;
       case "inventory":
         return <InventoryPage />;
       case "quotes":

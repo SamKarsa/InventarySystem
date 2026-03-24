@@ -35,6 +35,9 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [opError, setOpError] = useState<string | null>(null);
 
+  // Vista historial
+  const [showHistory, setShowHistory] = useState(false);
+
   // Gestor de distribuciones
   const [distributions, setDistributions] = useState<Distribution[]>([]);
   const [showDistManager, setShowDistManager] = useState(false);
@@ -53,6 +56,10 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
   }
 
   useEffect(() => { refresh(); }, []);
+
+  const activeQuotes = quotes.filter((q) => q.status !== "finalizada");
+  const archivedQuotes = quotes.filter((q) => q.status === "finalizada");
+  const visibleQuotes = showHistory ? archivedQuotes : activeQuotes;
 
   function openPanel() {
     setForm(EMPTY_FORM);
@@ -151,30 +158,51 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-stone-800">Cotizaciones</h1>
+          <h1 className="text-xl font-semibold text-stone-800">
+            {showHistory ? "Historial" : "Cotizaciones"}
+          </h1>
           <p className="text-sm text-stone-400 mt-0.5">
-            {quotes.length} {quotes.length === 1 ? "cotización registrada" : "cotizaciones registradas"}
+            {showHistory
+              ? `${archivedQuotes.length} ${archivedQuotes.length === 1 ? "evento finalizado" : "eventos finalizados"}`
+              : `${activeQuotes.length} ${activeQuotes.length === 1 ? "cotización activa" : "cotizaciones activas"}`
+            }
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowDistManager(true)}
-            className="flex items-center gap-2 text-sm font-medium text-stone-600 bg-white border border-stone-200 hover:bg-stone-50 px-3 py-2 rounded-lg transition-colors"
+            onClick={() => setShowHistory((v) => !v)}
+            className={`flex items-center gap-2 text-sm font-medium px-3 py-2 rounded-lg border transition-colors ${showHistory ? "bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100" : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"}`}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" />
+              <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
             </svg>
-            Distribuciones
+            Historial
+            {archivedQuotes.length > 0 && (
+              <span className="text-xs bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded-full">{archivedQuotes.length}</span>
+            )}
           </button>
-          <button
-            onClick={openPanel}
-            className="flex items-center gap-2 bg-amber-400 hover:bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            Nueva cotización
-          </button>
+          {!showHistory && (
+            <>
+              <button
+                onClick={() => setShowDistManager(true)}
+                className="flex items-center gap-2 text-sm font-medium text-stone-600 bg-white border border-stone-200 hover:bg-stone-50 px-3 py-2 rounded-lg transition-colors"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" />
+                </svg>
+                Distribuciones
+              </button>
+              <button
+                onClick={openPanel}
+                className="flex items-center gap-2 bg-amber-400 hover:bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                Nueva cotización
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -199,16 +227,22 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
       <div className="bg-white rounded-xl border border-stone-100 overflow-y-auto flex-1">
         {loading ? (
           <div className="flex items-center justify-center h-48 text-stone-400 text-sm">Cargando...</div>
-        ) : quotes.length === 0 ? (
+        ) : visibleQuotes.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-48 gap-2">
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-stone-300">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
               <polyline points="14 2 14 8 20 8" />
             </svg>
-            <p className="text-stone-400 text-sm">No hay cotizaciones todavía</p>
-            <button onClick={openPanel} className="text-amber-500 text-sm hover:underline">
-              Crear la primera
-            </button>
+            {showHistory ? (
+              <p className="text-stone-400 text-sm">No hay eventos finalizados todavía</p>
+            ) : (
+              <>
+                <p className="text-stone-400 text-sm">No hay cotizaciones activas</p>
+                <button onClick={openPanel} className="text-amber-500 text-sm hover:underline">
+                  Crear la primera
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <table className="w-full text-sm table-fixed">
@@ -223,7 +257,7 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-50">
-              {quotes.map((q) => (
+              {visibleQuotes.map((q) => (
                 <tr
                   key={q.id}
                   className="hover:bg-stone-50 transition-colors group cursor-pointer"
