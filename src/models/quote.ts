@@ -20,6 +20,8 @@ export interface Quote {
   clientName: string;
   clientContact?: string;
   eventDate?: string;
+  eventType?: string;
+  description?: string;
   status: QuoteStatus;
 
   laborCost: number;

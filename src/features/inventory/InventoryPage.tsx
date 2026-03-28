@@ -6,9 +6,7 @@ import { listCategories, createCategory, deleteCategory } from "../../storage/ca
 
 const STATUS_STYLES: Record<ItemStatus, { label: string; classes: string }> = {
   disponible: { label: "Disponible", classes: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
-  reparacion: { label: "En reparación", classes: "bg-amber-50 text-amber-700 ring-amber-200" },
-  perdido: { label: "Perdido", classes: "bg-red-50 text-red-600 ring-red-200" },
-  danado: { label: "Dañado", classes: "bg-orange-50 text-orange-700 ring-orange-200" },
+  no_disponible: { label: "No disponible", classes: "bg-red-50 text-red-600 ring-red-200" },
 };
 
 const TYPE_STYLES: Record<ItemType, { label: string; classes: string }> = {
@@ -416,9 +414,7 @@ export default function InventoryPage() {
                 className="px-3 py-2.5 text-sm border border-stone-200 rounded-lg text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition bg-white"
               >
                 <option value="disponible">Disponible</option>
-                <option value="reparacion">En reparación</option>
-                <option value="perdido">Perdido</option>
-                <option value="danado">Dañado</option>
+                <option value="no_disponible">No disponible</option>
               </select>
             </div>
           </div>

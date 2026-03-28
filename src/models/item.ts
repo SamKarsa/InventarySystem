@@ -1,6 +1,6 @@
 export type ItemType = "retornable" | "consumible";
 
-export type ItemStatus = "disponible" | "reparacion" | "perdido" | "danado";
+export type ItemStatus = "disponible" | "no_disponible";
 
 export interface Item {
     id: string;

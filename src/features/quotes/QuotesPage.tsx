@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import type { Quote, QuoteStatus } from "../../models/quote";
 import type { Distribution } from "../../models/distribution";
 import { listQuotes, createQuote, deleteQuote, updateQuoteStatus } from "../../storage/quotesRepo";
@@ -22,6 +22,8 @@ const EMPTY_FORM = {
   clientName: "",
   clientContact: "",
   eventDate: "",
+  eventType: "",
+  description: "",
 };
 
 export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
@@ -37,6 +39,10 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
 
   // Vista historial
   const [showHistory, setShowHistory] = useState(false);
+
+  // Filtros
+  const [search, setSearch] = useState("");
+  const [filterStatus, setFilterStatus] = useState<QuoteStatus | "">("");
 
   // Gestor de distribuciones
   const [distributions, setDistributions] = useState<Distribution[]>([]);
@@ -59,7 +65,20 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
 
   const activeQuotes = quotes.filter((q) => q.status !== "finalizada");
   const archivedQuotes = quotes.filter((q) => q.status === "finalizada");
-  const visibleQuotes = showHistory ? archivedQuotes : activeQuotes;
+
+  const visibleQuotes = useMemo(() => {
+    const base = showHistory ? archivedQuotes : activeQuotes;
+    const q = search.toLowerCase().trim();
+    return base.filter((quote) => {
+      if (filterStatus && quote.status !== filterStatus) return false;
+      if (!q) return true;
+      return (
+        String(quote.quoteNumber).includes(q) ||
+        quote.clientName.toLowerCase().includes(q) ||
+        (quote.eventType?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [quotes, showHistory, search, filterStatus]);
 
   function openPanel() {
     setForm(EMPTY_FORM);
@@ -83,6 +102,8 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
         clientName: form.clientName,
         clientContact: form.clientContact || undefined,
         eventDate: form.eventDate || undefined,
+        eventType: form.eventType || undefined,
+        description: form.description || undefined,
       });
       closePanel();
       await refresh();
@@ -204,6 +225,34 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
             </>
           )}
         </div>
+      </div>
+
+      {/* Filtros */}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <svg className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por #, cliente o tipo de evento..."
+            className="w-full pl-8 pr-4 py-2 text-sm border border-stone-200 rounded-lg text-stone-800 placeholder-stone-400 bg-white focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition"
+          />
+        </div>
+        {!showHistory && (
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value as QuoteStatus | "")}
+            className="py-2 px-3 text-sm bg-white border border-stone-200 rounded-lg text-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition"
+          >
+            <option value="">Todos los estados</option>
+            <option value="borrador">Borrador</option>
+            <option value="enviada">Enviada</option>
+            <option value="confirmada">Confirmada</option>
+          </select>
+        )}
       </div>
 
       {/* Error de operación */}
@@ -386,6 +435,34 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
               value={form.eventDate}
               onChange={(e) => setForm((f) => ({ ...f, eventDate: e.target.value }))}
               className="px-3 py-2.5 text-sm border border-stone-200 rounded-lg text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-stone-500 uppercase tracking-wide">
+              Tipo de evento <span className="text-stone-300 normal-case font-normal">(opcional)</span>
+            </label>
+            <input
+              type="text"
+              maxLength={80}
+              value={form.eventType}
+              onChange={(e) => setForm((f) => ({ ...f, eventType: e.target.value }))}
+              placeholder="Ej: Boda, Quinceañero, Corporativo"
+              className="px-3 py-2.5 text-sm border border-stone-200 rounded-lg text-stone-800 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-stone-500 uppercase tracking-wide">
+              Descripción <span className="text-stone-300 normal-case font-normal">(opcional)</span>
+            </label>
+            <textarea
+              maxLength={300}
+              rows={3}
+              value={form.description}
+              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+              placeholder="Detalles adicionales del evento..."
+              className="px-3 py-2.5 text-sm border border-stone-200 rounded-lg text-stone-800 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition resize-none"
             />
           </div>
 

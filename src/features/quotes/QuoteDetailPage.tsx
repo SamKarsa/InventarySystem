@@ -4,6 +4,7 @@ import type { Item } from "../../models/item";
 import type { Distribution } from "../../models/distribution";
 import type { Category } from "../../models/category";
 import { getQuoteById, updateQuote, confirmQuote, finalizeQuote } from "../../storage/quotesRepo";
+import { downloadQuotePdf } from "./QuotePdf";
 import type { ReturnEntry } from "../../storage/quotesRepo";
 import { listItems } from "../../storage/itemsRepo";
 import { listDistributions } from "../../storage/distributionsRepo";
@@ -281,7 +282,7 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
 
   // Edición de datos del cliente
   const [editingClient, setEditingClient] = useState(false);
-  const [clientForm, setClientForm] = useState({ clientName: "", clientContact: "", eventDate: "" });
+  const [clientForm, setClientForm] = useState({ clientName: "", clientContact: "", eventDate: "", eventType: "", description: "" });
 
   // Agregar distribución
   const [showDistPicker, setShowDistPicker] = useState(false);
@@ -314,6 +315,8 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
             clientName: q.clientName,
             clientContact: q.clientContact ?? "",
             eventDate: q.eventDate ?? "",
+            eventType: q.eventType ?? "",
+            description: q.description ?? "",
           });
           setLaborCost(q.laborCost > 0 ? String(q.laborCost) : "");
           setDiscount(q.discount > 0 ? String(q.discount) : "");
@@ -379,6 +382,8 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
       clientName: clientForm.clientName.trim(),
       clientContact: clientForm.clientContact.trim() || undefined,
       eventDate: clientForm.eventDate || undefined,
+      eventType: clientForm.eventType.trim() || undefined,
+      description: clientForm.description.trim() || undefined,
     });
     setEditingClient(false);
   }
@@ -392,11 +397,20 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
     });
   }
 
+  // Auto-guardar costos con debounce al escribir
+  useEffect(() => {
+    if (!quote || quote.status === "confirmada" || quote.status === "finalizada") return;
+    if ((Number(laborCost) || 0) === quote.laborCost && (Number(discount) || 0) === quote.discount) return;
+    const timer = setTimeout(saveCosts, 600);
+    return () => clearTimeout(timer);
+  }, [laborCost, discount]);
+
   async function handleConfirm() {
     if (!quote) return;
     setActionError(null);
     setConfirming(true);
     try {
+      await saveCosts();
       await confirmQuote(quote.id);
       const updated = await getQuoteById(quote.id);
       if (updated) setQuote(updated);
@@ -513,7 +527,20 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
             <p className="text-sm text-stone-400 mt-0.5">Creada el {formatDate(quote.createdAt)}</p>
           </div>
         </div>
-        <div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => downloadQuotePdf(quote)}
+            className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-stone-600 bg-white border border-stone-200 hover:bg-stone-50 rounded-lg transition-colors"
+            title="Descargar PDF"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="12" y1="18" x2="12" y2="12" />
+              <polyline points="9 15 12 18 15 15" />
+            </svg>
+            PDF
+          </button>
           {(quote.status === "borrador" || quote.status === "enviada") && (
             <button
               onClick={handleConfirm}
@@ -615,6 +642,28 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
                 className="px-3 py-2 text-sm border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition"
               />
             </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-stone-500 uppercase tracking-wide">Tipo de evento</label>
+              <input
+                type="text"
+                maxLength={80}
+                value={clientForm.eventType}
+                onChange={(e) => setClientForm((f) => ({ ...f, eventType: e.target.value }))}
+                placeholder="Ej: Boda, Quinceañero, Corporativo"
+                className="px-3 py-2 text-sm border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-stone-500 uppercase tracking-wide">Descripción</label>
+              <textarea
+                maxLength={300}
+                rows={3}
+                value={clientForm.description}
+                onChange={(e) => setClientForm((f) => ({ ...f, description: e.target.value }))}
+                placeholder="Detalles adicionales del evento..."
+                className="px-3 py-2 text-sm border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition resize-none"
+              />
+            </div>
             <div className="flex gap-2">
               <button
                 onClick={() => setEditingClient(false)}
@@ -632,19 +681,37 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <p className="text-xs text-stone-400 mb-0.5">Cliente</p>
-              <p className="text-sm font-medium text-stone-800">{quote.clientName}</p>
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <p className="text-xs text-stone-400 mb-0.5">Cliente</p>
+                <p className="text-sm font-medium text-stone-800">{quote.clientName}</p>
+              </div>
+              <div>
+                <p className="text-xs text-stone-400 mb-0.5">Contacto</p>
+                <p className="text-sm text-stone-700">{quote.clientContact || "—"}</p>
+              </div>
+              <div>
+                <p className="text-xs text-stone-400 mb-0.5">Fecha del evento</p>
+                <p className="text-sm text-stone-700">{formatDate(quote.eventDate)}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs text-stone-400 mb-0.5">Contacto</p>
-              <p className="text-sm text-stone-700">{quote.clientContact || "—"}</p>
-            </div>
-            <div>
-              <p className="text-xs text-stone-400 mb-0.5">Fecha del evento</p>
-              <p className="text-sm text-stone-700">{formatDate(quote.eventDate)}</p>
-            </div>
+            {(quote.eventType || quote.description) && (
+              <div className="grid grid-cols-2 gap-4 pt-2 border-t border-stone-50">
+                {quote.eventType && (
+                  <div>
+                    <p className="text-xs text-stone-400 mb-0.5">Tipo de evento</p>
+                    <p className="text-sm text-stone-700">{quote.eventType}</p>
+                  </div>
+                )}
+                {quote.description && (
+                  <div className={quote.eventType ? "" : "col-span-2"}>
+                    <p className="text-xs text-stone-400 mb-0.5">Descripción</p>
+                    <p className="text-sm text-stone-700 whitespace-pre-wrap">{quote.description}</p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

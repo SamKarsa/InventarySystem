@@ -1,4 +1,4 @@
-import { readDb, updateDb } from "./jsonDb";
+import { getDb } from "./db";
 import type { Category } from "../models/category";
 
 function cryptoId(): string {
@@ -6,29 +6,20 @@ function cryptoId(): string {
 }
 
 export async function listCategories(): Promise<Category[]> {
-  const db = await readDb();
-  return [...db.categories].sort((a, b) => a.name.localeCompare(b.name));
+  const db = await getDb();
+  return db.select<Category[]>(`SELECT id, name FROM categories ORDER BY name`);
 }
 
 export async function createCategory(name: string): Promise<Category> {
-  const category: Category = {
-    id: cryptoId(),
-    name: name.trim(),
-  };
-
-  await updateDb((db) => {
-    db.categories.push(category);
-  });
-
-  return category;
+  const db = await getDb();
+  const id = cryptoId();
+  await db.execute(`INSERT INTO categories (id, name) VALUES (?, ?)`, [id, name.trim()]);
+  return { id, name: name.trim() };
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  await updateDb((db) => {
-    db.categories = db.categories.filter((c) => c.id !== id);
-    // Quitar la categoría de los items que la tenían
-    db.items = db.items.map((item) =>
-      item.categoryId === id ? { ...item, categoryId: undefined } : item
-    );
-  });
+  const db = await getDb();
+  // Desasociar items que tenían esta categoría
+  await db.execute(`UPDATE items SET category_id = NULL WHERE category_id = ?`, [id]);
+  await db.execute(`DELETE FROM categories WHERE id = ?`, [id]);
 }
