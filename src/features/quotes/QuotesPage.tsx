@@ -4,6 +4,7 @@ import type { Distribution } from "../../models/distribution";
 import { listQuotes, createQuote, deleteQuote, updateQuoteStatus } from "../../storage/quotesRepo";
 import { listDistributions, createDistribution, deleteDistribution } from "../../storage/distributionsRepo";
 import { calcTotal } from "../../models/quoteCalc";
+import { ask } from "@tauri-apps/plugin-dialog";
 
 const STATUS_STYLES: Record<QuoteStatus, { label: string; classes: string }> = {
   borrador: { label: "Borrador", classes: "bg-stone-100 text-stone-600 ring-stone-200" },
@@ -117,7 +118,8 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
   }
 
   async function onDelete(id: string, quoteNumber: number) {
-    if (!confirm(`¿Eliminar la cotización #${quoteNumber}?`)) return;
+    const yes = await ask(`¿Eliminar la cotización #${quoteNumber}?`, { title: "Confirmar", kind: "warning" });
+    if (!yes) return;
     setOpError(null);
     try {
       await deleteQuote(id);
@@ -154,7 +156,8 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
   async function onDeleteDistribution(id: string) {
     const dist = distributions.find((d) => d.id === id);
     if (!dist) return;
-    if (!confirm(`¿Eliminar la distribución "${dist.name}"?`)) return;
+    const yes = await ask(`¿Eliminar la distribución "${dist.name}"?`, { title: "Confirmar", kind: "warning" });
+    if (!yes) return;
     setOpError(null);
     try {
       await deleteDistribution(id);
@@ -166,7 +169,8 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
 
   function formatDate(iso?: string) {
     if (!iso) return "—";
-    return new Date(iso + "T00:00:00").toLocaleDateString("es-MX", {
+    const d = iso.includes("T") ? new Date(iso) : new Date(iso + "T00:00:00");
+    return d.toLocaleDateString("es-MX", {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -345,7 +349,7 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
                     ${calcTotal(q).toLocaleString("es-MX")}
                   </td>
                   <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center justify-end gap-1">
                       <button
                         onClick={() => onOpenQuote(q.id)}
                         className="p-1.5 rounded-md text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition-colors"
@@ -549,7 +553,7 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
                   </div>
                   <button
                     onClick={() => onDeleteDistribution(dist.id)}
-                    className="p-1 rounded text-stone-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                    className="p-1 rounded text-stone-300 hover:text-red-500 hover:bg-red-50 transition-all"
                     title="Eliminar"
                   >
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

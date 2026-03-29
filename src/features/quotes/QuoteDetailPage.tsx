@@ -8,6 +8,7 @@ import type { FinalizeEntry } from "../../storage/quotesRepo";
 import { downloadQuotePdf } from "./QuotePdf";
 import { listItems } from "../../storage/itemsRepo";
 import { listDistributions } from "../../storage/distributionsRepo";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { listCategories } from "../../storage/categoriesRepo";
 import { calcItemsSubtotal, calcTotal } from "../../models/quoteCalc";
 
@@ -32,7 +33,9 @@ function QuoteLineRow({
   onChangeQty: (qty: string) => void;
   onRemove: () => void;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
   const atMax = line.qty >= maxQty;
+  const displayValue = draft !== null ? draft : String(line.qty);
 
   return (
     <tr className="group hover:bg-stone-50 transition-colors">
@@ -48,9 +51,16 @@ function QuoteLineRow({
             type="number"
             min={1}
             max={maxQty}
-            value={line.qty}
-            onChange={(e) => onChangeQty(e.target.value)}
-            onFocus={(e) => e.target.select()}
+            value={displayValue}
+            onChange={(e) => setDraft(e.target.value)}
+            onFocus={(e) => {
+              setDraft(String(line.qty));
+              e.target.select();
+            }}
+            onBlur={() => {
+              onChangeQty(draft ?? String(line.qty));
+              setDraft(null);
+            }}
             className={`w-16 text-center px-2 py-1 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition ${atMax ? "border-amber-300 bg-amber-50" : "border-stone-200"}`}
           />
           {atMax && (
@@ -64,7 +74,7 @@ function QuoteLineRow({
       <td className="py-2.5 px-3">
         <button
           onClick={onRemove}
-          className="p-1 rounded text-stone-300 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all"
+          className="p-1 rounded text-stone-300 hover:text-red-500 hover:bg-red-50 transition-all"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
@@ -375,9 +385,10 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
     setShowDistPicker(false);
   }
 
-  function removeSection(distributionId: string) {
+  async function removeSection(distributionId: string) {
     if (!quote) return;
-    if (!confirm("¿Eliminar esta sección?")) return;
+    const yes = await ask("¿Eliminar esta sección?", { title: "Confirmar", kind: "warning" });
+    if (!yes) return;
     updateSections(quote.sections.filter((s) => s.distributionId !== distributionId));
   }
 
@@ -501,7 +512,8 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
 
   function formatDate(iso?: string) {
     if (!iso) return "—";
-    return new Date(iso + "T00:00:00").toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" });
+    const d = iso.includes("T") ? new Date(iso) : new Date(iso + "T00:00:00");
+    return d.toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" });
   }
 
   if (loading) {

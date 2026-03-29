@@ -3,6 +3,7 @@ import type { Item, ItemStatus, ItemType } from "../../models/item";
 import type { Category } from "../../models/category";
 import { createItem, deleteItem, listItems, updateItem } from "../../storage/itemsRepo";
 import { listCategories, createCategory, deleteCategory } from "../../storage/categoriesRepo";
+import { ask } from "@tauri-apps/plugin-dialog";
 
 const STATUS_STYLES: Record<ItemStatus, { label: string; classes: string }> = {
   disponible: { label: "Disponible", classes: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
@@ -133,7 +134,8 @@ export default function InventoryPage() {
   async function onDelete(id: string) {
     const item = items.find((i) => i.id === id);
     if (!item) return;
-    if (!confirm(`¿Eliminar "${item.name}"?`)) return;
+    const yes = await ask(`¿Eliminar "${item.name}"?`, { title: "Confirmar", kind: "warning" });
+    if (!yes) return;
     try {
       await deleteItem(id);
     } catch (e: any) {
@@ -158,7 +160,8 @@ export default function InventoryPage() {
   async function onDeleteCategory(id: string) {
     const cat = categories.find((c) => c.id === id);
     if (!cat) return;
-    if (!confirm(`¿Eliminar la categoría "${cat.name}"? Los items asociados quedarán sin categoría.`)) return;
+    const yes = await ask(`¿Eliminar la categoría "${cat.name}"? Los items asociados quedarán sin categoría.`, { title: "Confirmar", kind: "warning" });
+    if (!yes) return;
     try {
       await deleteCategory(id);
     } catch (e: any) {
@@ -313,7 +316,7 @@ export default function InventoryPage() {
                     ${item.unitPrice.toLocaleString("es-MX")}
                   </td>
                   <td className="px-4 py-3.5">
-                    <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center justify-end gap-1">
                       <button onClick={() => openEdit(item)} className="p-1.5 rounded-md text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition-colors" title="Editar">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -534,7 +537,7 @@ export default function InventoryPage() {
                   <span className="text-sm text-stone-700">{cat.name}</span>
                   <button
                     onClick={() => onDeleteCategory(cat.id)}
-                    className="p-1 rounded text-stone-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                    className="p-1 rounded text-stone-300 hover:text-red-500 hover:bg-red-50 transition-all"
                   >
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <polyline points="3 6 5 6 21 6" />
