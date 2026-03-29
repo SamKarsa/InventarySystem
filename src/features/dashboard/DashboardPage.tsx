@@ -58,7 +58,7 @@ export default function DashboardPage({ onOpenQuote }: DashboardPageProps) {
 
   function formatDate(iso?: string) {
     if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("es-MX", {
+    return new Date(iso + "T00:00:00").toLocaleDateString("es-MX", {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -66,7 +66,7 @@ export default function DashboardPage({ onOpenQuote }: DashboardPageProps) {
   }
 
   function daysUntil(iso: string) {
-    const diff = Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
+    const diff = Math.ceil((new Date(iso + "T00:00:00").getTime() - Date.now()) / 86400000);
     if (diff < 0) return "Pasado";
     if (diff === 0) return "Hoy";
     if (diff === 1) return "Mañana";

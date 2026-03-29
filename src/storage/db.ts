@@ -2,13 +2,6 @@ import Database from "@tauri-apps/plugin-sql";
 
 let _db: Database | null = null;
 
-const DEFAULT_DISTRIBUTIONS = [
-  { id: "recepcion", name: "Recepción" },
-  { id: "principal", name: "Espacio principal" },
-  { id: "dulces", name: "Espacio de dulces" },
-  { id: "photobooth", name: "Photobooth" },
-];
-
 export async function getDb(): Promise<Database> {
   if (_db) return _db;
   _db = await Database.load("sqlite:inventory.db");
@@ -102,10 +95,4 @@ async function initSchema(db: Database): Promise<void> {
   // Valores iniciales
   await db.execute(`INSERT OR IGNORE INTO meta (key, value) VALUES ('quote_seq', '1')`);
 
-  for (const d of DEFAULT_DISTRIBUTIONS) {
-    await db.execute(
-      `INSERT OR IGNORE INTO distributions (id, name) VALUES (?, ?)`,
-      [d.id, d.name]
-    );
-  }
 }

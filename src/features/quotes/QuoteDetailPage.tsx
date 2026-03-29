@@ -403,10 +403,18 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
 
   async function saveCosts() {
     if (!quote) return;
+    const lab = Number(laborCost) || 0;
+    const sub = calcItemsSubtotal(quote);
+    const maxDiscount = sub + lab;
+    let disc = Number(discount) || 0;
+    if (disc > maxDiscount) {
+      disc = maxDiscount;
+      setDiscount(disc > 0 ? String(disc) : "");
+    }
     await saveQuote({
       ...quote,
-      laborCost: Number(laborCost) || 0,
-      discount: Number(discount) || 0,
+      laborCost: lab,
+      discount: disc,
     });
   }
 
@@ -493,7 +501,7 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
 
   function formatDate(iso?: string) {
     if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" });
+    return new Date(iso + "T00:00:00").toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" });
   }
 
   if (loading) {

@@ -10,7 +10,7 @@ const MXN = (amount: number) =>
 
 function formatDate(iso?: string) {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" });
+  return new Date(iso + "T00:00:00").toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" });
 }
 
 const s = StyleSheet.create({
