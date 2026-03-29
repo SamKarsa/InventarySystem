@@ -24,11 +24,11 @@ There are no test or lint scripts configured.
 
 **Stack:** Tauri 2 + React 19 + TypeScript + Tailwind CSS 4 + Vite
 
-This is a desktop inventory/quoting app for event management ("EventPro"), with a Spanish-language UI.
+App de escritorio para gestión de eventos — **Franco's Eventos & Decoración**. UI en español.
 
 ### Navigation
 
-There is no React Router. Navigation is handled by a `NavState` union type in `App.tsx` and a `renderPage()` switch. To navigate between pages, components receive an `onNavigate` callback prop.
+No hay React Router. La navegación se maneja con un `NavState` union type en `App.tsx` y un `renderPage()` switch. Los componentes reciben un callback `onNavigate` para navegar.
 
 ```typescript
 type NavState = { page: NavPage } | { page: "quoteDetail"; quoteId: string }
@@ -36,30 +36,72 @@ type NavState = { page: NavPage } | { page: "quoteDetail"; quoteId: string }
 
 ### Data Persistence
 
-All data lives in a **single JSON file** at the platform's app data directory (e.g. `%APPDATA%\inventory-app\app-data.json` on Windows). The storage layer is in `src/storage/`:
+Los datos se guardan en una **base de datos SQLite** ubicada en:
+```
+%APPDATA%\com.samue.inventory-app\inventory.db
+```
 
-- `jsonDb.ts` — core engine: `readDb()`, `writeDb()`, `updateDb(mutator)`, `ensureDb()`
-- `paths.ts` — resolves the file path via Tauri's `appDataDir()`
-- `itemsRepo.ts`, `quotesRepo.ts`, `categoriesRepo.ts`, `distributionsRepo.ts` — one file per entity, each using `updateDb`
+El storage layer está en `src/storage/`:
 
-The DB schema is a single object with `{ meta, items, quotes, categories, distributions }`. All mutations follow a read → mutate → write pattern via `updateDb`.
+- `db.ts` — inicializa la DB, crea tablas y ejecuta migraciones al arrancar (`getDb()`)
+- `itemsRepo.ts` — CRUD de items
+- `quotesRepo.ts` — CRUD de cotizaciones, confirmación y finalización
+- `categoriesRepo.ts` — CRUD de categorías
+- `distributionsRepo.ts` — CRUD de distribuciones
+
+Plugins de Tauri usados: `tauri-plugin-sql`, `tauri-plugin-fs`, `tauri-plugin-dialog`, `tauri-plugin-opener`.
+
+### Schema SQLite
+
+Tablas: `meta`, `categories`, `distributions`, `items`, `quotes`, `quote_sections`, `quote_lines`.
+
+Columnas destacadas de `quotes`: `quote_number`, `client_name`, `client_contact`, `event_date`, `event_type`, `description`, `status`, `labor_cost`, `discount`.
+
+Migraciones: se ejecutan en `initSchema()` dentro de `db.ts` usando `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` para columnas nuevas.
 
 ### State Management
 
-No global state library. Each page component owns its data via `useState` + `useEffect` (loads on mount). There is no caching or shared state between pages — data is re-fetched from the JSON file on each navigation.
+Sin librería de estado global. Cada página maneja sus datos con `useState` + `useEffect` (carga al montar). No hay caché ni estado compartido entre páginas.
 
 ### Data Models
 
-Defined in `src/models/`. Key types:
+Definidos en `src/models/`. Tipos clave:
 
-- **Item:** `id`, `name`, `type` (`retornable|consumible`), `status` (`disponible|reparacion|perdido|danado`), `stock`, `unitPrice`, `categoryId?`
-- **Quote:** `id`, `quoteNumber` (auto-seq from `meta.quoteSeq`), `clientName`, `status` (`borrador|enviada|confirmada`), `sections: QuoteSection[]`, `laborCost`, `discount`
-- **QuoteLine:** captures `nameSnapshot` and `unitPriceSnapshot` at time of creation (denormalized — does not update if item price changes)
-- **QuoteCalc** (`src/models/quoteCalc.ts`): `calcItemsSubtotal(quote)` and `calcTotal(quote)` = subtotal + laborCost − discount
+- **Item:** `id`, `name`, `type` (`retornable|consumible`), `status` (`disponible|no_disponible`), `stock`, `unitPrice`, `categoryId?`
+- **Quote:** `id`, `quoteNumber`, `clientName`, `clientContact?`, `eventDate?`, `eventType?`, `description?`, `status` (`borrador|enviada|confirmada|finalizada`), `sections: QuoteSection[]`, `laborCost`, `discount`
+- **QuoteLine:** captura `nameSnapshot` y `unitPriceSnapshot` al crear (desnormalizado)
+- **QuoteCalc** (`src/models/quoteCalc.ts`): `calcItemsSubtotal(quote)` y `calcTotal(quote)` = subtotal + laborCost − discount
+
+### Lógica de stock (importante)
+
+El stock **no se descuenta al confirmar**. En cambio:
+
+- **Confirmar:** verifica disponibilidad por fecha — que el total reservado en otras cotizaciones confirmadas para el mismo `event_date` + la cantidad nueva no supere el stock total. Requiere que la cotización tenga `event_date`.
+- **Finalizar:** abre un formulario donde el usuario indica cuántos items retornables vuelven. Si vuelven menos, la diferencia se resta del stock (dañados/perdidos). Los consumibles se descuentan siempre en su totalidad al finalizar.
+- `getBookedQtysOnDate(eventDate, excludeQuoteId)` — retorna un `Map<itemId, qty>` con lo reservado por otras cotizaciones confirmadas ese día.
+
+### PDF Export
+
+`src/features/quotes/QuotePdf.tsx` — genera PDF con `@react-pdf/renderer`.
+
+- Logo: `src/assets/Logo.jpeg`
+- Muestra datos del cliente y totales por distribución (no detalle de items)
+- Precios en pesos mexicanos (MXN)
+- Botón PDF visible siempre en `QuoteDetailPage`, al lado del estado
+- Al hacer clic abre diálogo del sistema para elegir dónde guardar (`tauri-plugin-dialog` + `tauri-plugin-fs`)
+
+### Localización
+
+- Locale: `es-MX` en toda la app (fechas y precios)
+- Moneda: pesos mexicanos (MXN) usando `toLocaleString("es-MX", { style: "currency", currency: "MXN" })`
+- Tamaño de ventana: 1100x750 (configurado en `tauri.conf.json`)
 
 ### UI Patterns
 
-- Slide-over panels (absolute-positioned right-side drawer) for create/edit forms
-- Row-level hover actions (edit/delete buttons revealed on hover)
-- `useMemo` for filtered/sorted lists derived from state
-- Tailwind amber color scheme for active/selected states
+- Slide-over panels (drawer lado derecho) para formularios de creación/edición
+- Acciones por fila reveladas al hover (editar/eliminar)
+- `useMemo` para listas filtradas/ordenadas
+- Esquema de colores Tailwind amber para estados activos/seleccionados
+- Filtro de texto + selector de estado en la lista de cotizaciones (busca por #, cliente o tipo de evento)
+- Filtro de texto + categoría en la página de inventario
+- Dashboard con métricas: items totales, cotizaciones activas, eventos confirmados, total facturado; alerta de stock bajo (≤3); próximos eventos con tipo de evento y días restantes

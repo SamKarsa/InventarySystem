@@ -91,7 +91,7 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
     setError(null);
   }
 
-  const canSave = form.clientName.trim().length > 0;
+  const canSave = form.clientName.trim().length > 0 && form.eventDate.length > 0;
 
   async function onCreate() {
     if (!canSave) return;
@@ -166,7 +166,7 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
 
   function formatDate(iso?: string) {
     if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("es-CO", {
+    return new Date(iso).toLocaleDateString("es-MX", {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -342,7 +342,7 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
                   </td>
                   <td className="px-4 py-3.5 text-stone-500 text-xs">{formatDate(q.createdAt)}</td>
                   <td className="px-4 py-3.5 text-right font-semibold text-stone-800">
-                    ${calcTotal(q).toLocaleString("es-CO")}
+                    ${calcTotal(q).toLocaleString("es-MX")}
                   </td>
                   <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -428,7 +428,7 @@ export default function QuotesPage({ onOpenQuote }: QuotesPageProps) {
 
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-stone-500 uppercase tracking-wide">
-              Fecha del evento <span className="text-stone-300 normal-case font-normal">(opcional)</span>
+              Fecha del evento <span className="text-red-400">*</span>
             </label>
             <input
               type="date"

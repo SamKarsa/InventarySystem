@@ -3,9 +3,9 @@ import type { Quote, QuoteSection, QuoteLine } from "../../models/quote";
 import type { Item } from "../../models/item";
 import type { Distribution } from "../../models/distribution";
 import type { Category } from "../../models/category";
-import { getQuoteById, updateQuote, confirmQuote, finalizeQuote } from "../../storage/quotesRepo";
+import { getQuoteById, updateQuote, confirmQuote, finalizeQuote, getBookedQtysOnDate } from "../../storage/quotesRepo";
+import type { FinalizeEntry } from "../../storage/quotesRepo";
 import { downloadQuotePdf } from "./QuotePdf";
-import type { ReturnEntry } from "../../storage/quotesRepo";
 import { listItems } from "../../storage/itemsRepo";
 import { listDistributions } from "../../storage/distributionsRepo";
 import { listCategories } from "../../storage/categoriesRepo";
@@ -40,7 +40,7 @@ function QuoteLineRow({
         {line.nameSnapshot}
       </td>
       <td className="py-2.5 px-3 text-sm text-stone-500 text-right">
-        ${line.unitPriceSnapshot.toLocaleString("es-CO")}
+        ${line.unitPriceSnapshot.toLocaleString("es-MX")}
       </td>
       <td className="py-2.5 px-3">
         <div className="flex flex-col items-center gap-0.5">
@@ -59,7 +59,7 @@ function QuoteLineRow({
         </div>
       </td>
       <td className="py-2.5 px-3 text-sm font-medium text-stone-800 text-right">
-        ${(line.qty * line.unitPriceSnapshot).toLocaleString("es-CO")}
+        ${(line.qty * line.unitPriceSnapshot).toLocaleString("es-MX")}
       </td>
       <td className="py-2.5 px-3">
         <button
@@ -81,6 +81,7 @@ function SectionBlock({
   allItems,
   categories,
   isLocked,
+  bookedQtys,
   onUpdateLines,
   onRemoveSection,
 }: {
@@ -88,6 +89,7 @@ function SectionBlock({
   allItems: Item[];
   categories: Category[];
   isLocked: boolean;
+  bookedQtys: Map<string, number>;
   onUpdateLines: (lines: QuoteLine[]) => void;
   onRemoveSection: () => void;
 }) {
@@ -97,21 +99,25 @@ function SectionBlock({
 
   const subtotal = section.lines.reduce((s, l) => s + l.qty * l.unitPriceSnapshot, 0);
 
+  function effectiveStock(item: Item): number {
+    return item.stock - (bookedQtys.get(item.id) ?? 0);
+  }
+
   const filteredItems = useMemo(() => {
     const q = search.toLowerCase().trim();
     return allItems.filter(
       (i) =>
         i.status === "disponible" &&
-        i.stock > 0 &&
+        effectiveStock(i) > 0 &&
         (filterCategory === "" || i.categoryId === filterCategory) &&
         (q === "" || i.name.toLowerCase().includes(q))
     );
-  }, [allItems, search, filterCategory]);
+  }, [allItems, search, filterCategory, bookedQtys]);
 
   function addItem(item: Item) {
     const existing = section.lines.find((l) => l.itemId === item.id);
     if (existing) {
-      if (existing.qty >= item.stock) return;
+      if (existing.qty >= effectiveStock(item)) return;
       onUpdateLines(
         section.lines.map((l) =>
           l.itemId === item.id ? { ...l, qty: l.qty + 1 } : l
@@ -135,7 +141,7 @@ function SectionBlock({
   function updateQty(lineId: string, value: string) {
     const line = section.lines.find((l) => l.id === lineId);
     const item = line ? allItems.find((i) => i.id === line.itemId) : null;
-    const maxQty = item?.stock ?? 1;
+    const maxQty = item ? effectiveStock(item) : 1;
     const qty = Math.min(Math.max(1, Number(value) || 1), maxQty);
     onUpdateLines(section.lines.map((l) => (l.id === lineId ? { ...l, qty } : l)));
   }
@@ -156,7 +162,7 @@ function SectionBlock({
           <span className="text-xs text-stone-400">({section.lines.length} {section.lines.length === 1 ? "item" : "items"})</span>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-sm font-semibold text-stone-800">${subtotal.toLocaleString("es-CO")}</span>
+          <span className="text-sm font-semibold text-stone-800">${subtotal.toLocaleString("es-MX")}</span>
           <button
             onClick={onRemoveSection}
             disabled={isLocked}
@@ -190,7 +196,7 @@ function SectionBlock({
               <QuoteLineRow
                 key={line.id}
                 line={line}
-                maxQty={allItems.find((i) => i.id === line.itemId)?.stock ?? 1}
+                maxQty={(() => { const it = allItems.find((i) => i.id === line.itemId); return it ? effectiveStock(it) : 1; })()}
                 onChangeQty={(v) => updateQty(line.id, v)}
                 onRemove={() => removeLine(line.id)}
               />
@@ -241,7 +247,7 @@ function SectionBlock({
                     className="flex items-center justify-between px-3 py-2 rounded-lg hover:bg-amber-50 transition-colors text-left"
                   >
                     <span className="text-sm text-stone-700 truncate">{item.name}</span>
-                    <span className="text-xs text-stone-400 shrink-0 ml-2">${item.unitPrice.toLocaleString("es-CO")}</span>
+                    <span className="text-xs text-stone-400 shrink-0 ml-2">${item.unitPrice.toLocaleString("es-MX")}</span>
                   </button>
                 ))
               )}
@@ -291,11 +297,14 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
   const [laborCost, setLaborCost] = useState("");
   const [discount, setDiscount] = useState("");
 
+  // Disponibilidad por fecha
+  const [bookedQtys, setBookedQtys] = useState<Map<string, number>>(new Map());
+
   // Acciones de ciclo de vida
   const [confirming, setConfirming] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showFinalizeForm, setShowFinalizeForm] = useState(false);
-  const [returnEntries, setReturnEntries] = useState<{ itemId: string; name: string; usedQty: number; returnedQty: number }[]>([]);
+  const [returnEntries, setReturnEntries] = useState<{ itemId: string; name: string; usedQty: number; returnedQty: number; isConsumable: boolean }[]>([]);
   const [finalizing, setFinalizing] = useState(false);
 
   useEffect(() => {
@@ -320,6 +329,10 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
           });
           setLaborCost(q.laborCost > 0 ? String(q.laborCost) : "");
           setDiscount(q.discount > 0 ? String(q.discount) : "");
+          if (q.eventDate) {
+            const booked = await getBookedQtysOnDate(q.eventDate, q.id);
+            setBookedQtys(booked);
+          }
         }
         setItems(its);
         setDistributions(dists);
@@ -423,7 +436,6 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
 
   function openFinalizeForm() {
     if (!quote) return;
-    // Agrupar qtys por item en todas las secciones
     const qtyMap = new Map<string, { qty: number; name: string }>();
     for (const section of quote.sections) {
       for (const line of section.lines) {
@@ -434,10 +446,16 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
         });
       }
     }
-    // Solo retornables
-    const entries = Array.from(qtyMap.entries())
-      .filter(([itemId]) => items.find((i) => i.id === itemId)?.type === "retornable")
-      .map(([itemId, { qty, name }]) => ({ itemId, name, usedQty: qty, returnedQty: qty }));
+    const entries = Array.from(qtyMap.entries()).map(([itemId, { qty, name }]) => {
+      const isConsumable = items.find((i) => i.id === itemId)?.type === "consumible";
+      return {
+        itemId,
+        name,
+        usedQty: qty,
+        returnedQty: isConsumable ? 0 : qty, // consumibles: no vuelven; retornables: por defecto vuelven todos
+        isConsumable,
+      };
+    });
     setReturnEntries(entries);
     setActionError(null);
     setShowFinalizeForm(true);
@@ -448,11 +466,12 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
     setFinalizing(true);
     setActionError(null);
     try {
-      const returns: ReturnEntry[] = returnEntries.map((e) => ({
+      const entries: FinalizeEntry[] = returnEntries.map((e) => ({
         itemId: e.itemId,
+        usedQty: e.usedQty,
         returnedQty: e.returnedQty,
       }));
-      await finalizeQuote(quote.id, returns);
+      await finalizeQuote(quote.id, entries);
       const updated = await getQuoteById(quote.id);
       if (updated) setQuote(updated);
       setShowFinalizeForm(false);
@@ -474,7 +493,7 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
 
   function formatDate(iso?: string) {
     if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "long", year: "numeric" });
+    return new Date(iso).toLocaleDateString("es-MX", { day: "2-digit", month: "long", year: "numeric" });
   }
 
   if (loading) {
@@ -529,7 +548,10 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => downloadQuotePdf(quote)}
+            onClick={async () => {
+              const result = await downloadQuotePdf(quote);
+              if (result.error) setActionError(result.error);
+            }}
             className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-stone-600 bg-white border border-stone-200 hover:bg-stone-50 rounded-lg transition-colors"
             title="Descargar PDF"
           >
@@ -590,8 +612,8 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
           </svg>
           {quote.status === "confirmada"
-            ? "Cotización confirmada — el stock del inventario fue descontado. Edición bloqueada."
-            : "Cotización finalizada — el inventario fue actualizado con las devoluciones."}
+            ? "Evento confirmado — los items están reservados para la fecha del evento. Edición bloqueada."
+            : "Evento finalizado."}
         </div>
       )}
 
@@ -771,6 +793,7 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
               allItems={items}
               categories={categories}
               isLocked={isLocked}
+              bookedQtys={bookedQtys}
               onUpdateLines={(lines) => updateSectionLines(section.distributionId, lines)}
               onRemoveSection={() => removeSection(section.distributionId)}
             />
@@ -784,7 +807,7 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between text-sm">
             <span className="text-stone-500">Subtotal items</span>
-            <span className="font-medium text-stone-800">${itemsSubtotal.toLocaleString("es-CO")}</span>
+            <span className="font-medium text-stone-800">${itemsSubtotal.toLocaleString("es-MX")}</span>
           </div>
 
           <div className="flex items-center justify-between text-sm">
@@ -825,75 +848,71 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
 
           <div className="border-t border-stone-100 pt-3 flex items-center justify-between">
             <span className="font-semibold text-stone-800">Total</span>
-            <span className="text-lg font-bold text-stone-900">${total.toLocaleString("es-CO")}</span>
+            <span className="text-lg font-bold text-stone-900">${total.toLocaleString("es-MX")}</span>
           </div>
         </div>
       </div>
 
-      {/* Modal formulario de finalización */}
+      {/* Modal finalización */}
       {showFinalizeForm && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col overflow-hidden">
 
             <div className="px-6 py-5 border-b border-stone-100">
               <h2 className="font-semibold text-stone-800">Finalizar evento</h2>
-              <p className="text-xs text-stone-400 mt-1">Indica cuántos items retornables fueron devueltos. Los consumibles ya fueron descontados del inventario.</p>
+              <p className="text-xs text-stone-400 mt-1">
+                Indica cuántos items retornables vuelven al almacén. Si vuelven menos de los usados, la diferencia se resta del inventario (dañados o perdidos).
+              </p>
             </div>
 
             <div className="overflow-y-auto px-6 py-4 flex flex-col gap-3 max-h-96">
-              {returnEntries.length === 0 ? (
-                <p className="text-sm text-stone-400 text-center py-4">No hay items retornables en esta cotización.</p>
+              {/* Retornables */}
+              {returnEntries.filter((e) => !e.isConsumable).length === 0 ? (
+                <p className="text-sm text-stone-400 text-center py-2">No hay items retornables en esta cotización.</p>
               ) : (
-                returnEntries.map((entry, idx) => (
-                  <div key={entry.itemId} className="flex items-center justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-stone-800 truncate">{entry.name}</p>
-                      <p className="text-xs text-stone-400">Usados: {entry.usedQty}</p>
+                returnEntries.filter((e) => !e.isConsumable).map((entry) => {
+                  const idx = returnEntries.indexOf(entry);
+                  const lost = entry.usedQty - entry.returnedQty;
+                  return (
+                    <div key={entry.itemId} className="flex items-center justify-between gap-4">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm text-stone-800 truncate">{entry.name}</p>
+                        <p className="text-xs text-stone-400">Usados: {entry.usedQty}</p>
+                      </div>
+                      <div className="flex flex-col items-end gap-0.5 shrink-0">
+                        <label className="text-xs text-stone-400">Vuelven</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={entry.usedQty}
+                          value={entry.returnedQty}
+                          onChange={(e) => {
+                            const val = Math.min(entry.usedQty, Math.max(0, Number(e.target.value) || 0));
+                            setReturnEntries((prev) => prev.map((r, i) => i === idx ? { ...r, returnedQty: val } : r));
+                          }}
+                          className="w-20 text-center px-2 py-1.5 text-sm border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition"
+                        />
+                        {lost > 0 && (
+                          <span className="text-xs text-red-500">−{lost} del inventario</span>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex flex-col items-end gap-0.5 shrink-0">
-                      <label className="text-xs text-stone-400">Devueltos</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={entry.usedQty}
-                        value={entry.returnedQty}
-                        onChange={(e) => {
-                          const val = Math.min(entry.usedQty, Math.max(0, Number(e.target.value) || 0));
-                          setReturnEntries((prev) => prev.map((r, i) => i === idx ? { ...r, returnedQty: val } : r));
-                        }}
-                        className="w-20 text-center px-2 py-1.5 text-sm border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-300 focus:border-transparent transition"
-                      />
-                      {entry.returnedQty < entry.usedQty && (
-                        <span className="text-xs text-orange-500">{entry.usedQty - entry.returnedQty} no devueltos</span>
-                      )}
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
 
-              {(() => {
-                const consumables = quote.sections
-                  .flatMap((s) => s.lines)
-                  .reduce((acc, line) => {
-                    if (items.find((i) => i.id === line.itemId)?.type !== "consumible") return acc;
-                    const prev = acc.find((c) => c.itemId === line.itemId);
-                    if (prev) { prev.qty += line.qty; return acc; }
-                    return [...acc, { itemId: line.itemId, name: line.nameSnapshot, qty: line.qty }];
-                  }, [] as { itemId: string; name: string; qty: number }[]);
-
-                if (consumables.length === 0) return null;
-                return (
-                  <div className="mt-2 pt-3 border-t border-stone-100">
-                    <p className="text-xs font-semibold text-stone-400 uppercase tracking-wide mb-2">Consumibles (ya descontados)</p>
-                    {consumables.map((c) => (
-                      <div key={c.itemId} className="flex items-center justify-between text-sm text-stone-400 py-1">
-                        <span>{c.name}</span>
-                        <span>x{c.qty}</span>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
+              {/* Consumibles */}
+              {returnEntries.filter((e) => e.isConsumable).length > 0 && (
+                <div className="mt-2 pt-3 border-t border-stone-100">
+                  <p className="text-xs font-semibold text-stone-400 uppercase tracking-wide mb-2">Consumibles (se descuentan del inventario)</p>
+                  {returnEntries.filter((e) => e.isConsumable).map((entry) => (
+                    <div key={entry.itemId} className="flex items-center justify-between text-sm py-1.5">
+                      <span className="text-stone-500 truncate flex-1">{entry.name}</span>
+                      <span className="text-red-400 text-xs shrink-0 ml-4">−{entry.usedQty} del inventario</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {actionError && (
@@ -917,7 +936,7 @@ export default function QuoteDetailPage({ quoteId, onBack }: QuoteDetailPageProp
                 disabled={finalizing}
                 className="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-violet-500 hover:bg-violet-600 disabled:opacity-50 rounded-lg transition-colors"
               >
-                {finalizing ? "Finalizando..." : "Confirmar devolución"}
+                {finalizing ? "Finalizando..." : "Confirmar finalización"}
               </button>
             </div>
           </div>

@@ -13,10 +13,6 @@ export type CreateQuoteInput = {
   description?: string;
 };
 
-export type ReturnEntry = {
-  itemId: string;
-  returnedQty: number;
-};
 
 // ── Tipos de fila DB ──────────────────────────────────────────────────────────
 
@@ -218,6 +214,27 @@ export async function deleteQuote(id: string): Promise<void> {
   await db.execute(`DELETE FROM quotes WHERE id = ?`, [id]);
 }
 
+export async function getBookedQtysOnDate(
+  eventDate: string,
+  excludeQuoteId: string
+): Promise<Map<string, number>> {
+  const db = await getDb();
+  const rows = await db.select<{ item_id: string; total: number }[]>(
+    `SELECT ql.item_id, CAST(SUM(ql.qty) AS INTEGER) as total
+     FROM quote_lines ql
+     JOIN quote_sections qs ON ql.section_id = qs.id
+     JOIN quotes q ON qs.quote_id = q.id
+     WHERE q.event_date = ?
+       AND q.status = 'confirmada'
+       AND q.id != ?
+     GROUP BY ql.item_id`,
+    [eventDate, excludeQuoteId]
+  );
+  const map = new Map<string, number>();
+  for (const r of rows) map.set(r.item_id, r.total);
+  return map;
+}
+
 export async function confirmQuote(quoteId: string): Promise<void> {
   const db = await getDb();
 
@@ -226,6 +243,9 @@ export async function confirmQuote(quoteId: string): Promise<void> {
   if (!quote) throw new Error("Cotización no encontrada");
   if (quote.status !== "borrador" && quote.status !== "enviada") {
     throw new Error("Solo se pueden confirmar cotizaciones en borrador o enviadas");
+  }
+  if (!quote.event_date) {
+    throw new Error("La cotización debe tener una fecha de evento para poder confirmarse");
   }
 
   const lineRows = await db.select<LineRow[]>(
@@ -239,29 +259,38 @@ export async function confirmQuote(quoteId: string): Promise<void> {
     throw new Error("La cotización no tiene items agregados");
   }
 
-  // Sumar cantidades por item
+  // Sumar cantidades por item en esta cotización
   const itemQtys = new Map<string, number>();
   for (const l of lineRows) {
     itemQtys.set(l.item_id, (itemQtys.get(l.item_id) ?? 0) + l.qty);
   }
 
-  // Verificar stock suficiente
+  // Verificar disponibilidad por fecha (vs otras cotizaciones confirmadas ese día)
   for (const [itemId, qty] of itemQtys) {
-    const rows = await db.select<{ name: string; stock: number }[]>(
+    const itemRows = await db.select<{ name: string; stock: number }[]>(
       `SELECT name, stock FROM items WHERE id = ?`,
       [itemId]
     );
-    if (!rows[0]) continue;
-    if (rows[0].stock < qty) {
+    if (!itemRows[0]) continue;
+
+    const bookedRows = await db.select<{ total: number }[]>(
+      `SELECT COALESCE(SUM(ql.qty), 0) as total
+       FROM quote_lines ql
+       JOIN quote_sections qs ON ql.section_id = qs.id
+       JOIN quotes q ON qs.quote_id = q.id
+       WHERE ql.item_id = ?
+         AND q.event_date = ?
+         AND q.status = 'confirmada'
+         AND q.id != ?`,
+      [itemId, quote.event_date, quoteId]
+    );
+    const booked = bookedRows[0]?.total ?? 0;
+
+    if (booked + qty > itemRows[0].stock) {
       throw new Error(
-        `Stock insuficiente para "${rows[0].name}" (disponible: ${rows[0].stock}, requerido: ${qty})`
+        `"${itemRows[0].name}" no tiene disponibilidad para esa fecha (stock total: ${itemRows[0].stock}, ya reservado ese día: ${booked}, requerido: ${qty})`
       );
     }
-  }
-
-  // Descontar stock
-  for (const [itemId, qty] of itemQtys) {
-    await db.execute(`UPDATE items SET stock = stock - ? WHERE id = ?`, [qty, itemId]);
   }
 
   await db.execute(
@@ -270,7 +299,13 @@ export async function confirmQuote(quoteId: string): Promise<void> {
   );
 }
 
-export async function finalizeQuote(quoteId: string, returns: ReturnEntry[]): Promise<void> {
+export type FinalizeEntry = {
+  itemId: string;
+  usedQty: number;
+  returnedQty: number;
+};
+
+export async function finalizeQuote(quoteId: string, entries: FinalizeEntry[]): Promise<void> {
   const db = await getDb();
 
   const rows = await db.select<{ status: string }[]>(
@@ -282,9 +317,12 @@ export async function finalizeQuote(quoteId: string, returns: ReturnEntry[]): Pr
     throw new Error("Solo se pueden finalizar cotizaciones confirmadas");
   }
 
-  for (const ret of returns) {
-    if (ret.returnedQty <= 0) continue;
-    await db.execute(`UPDATE items SET stock = stock + ? WHERE id = ?`, [ret.returnedQty, ret.itemId]);
+  // Restar del stock los items que no volvieron (dañados/perdidos)
+  for (const entry of entries) {
+    const lost = entry.usedQty - entry.returnedQty;
+    if (lost > 0) {
+      await db.execute(`UPDATE items SET stock = stock - ? WHERE id = ?`, [lost, entry.itemId]);
+    }
   }
 
   await db.execute(

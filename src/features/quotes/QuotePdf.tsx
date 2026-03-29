@@ -17,11 +17,9 @@ const s = StyleSheet.create({
   page: { fontFamily: "Helvetica", fontSize: 10, color: "#1c1917", padding: 40, backgroundColor: "#ffffff" },
 
   // Header
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 28 },
-  logo: { width: 80, height: 80, objectFit: "contain" },
-  businessName: { fontSize: 18, fontFamily: "Helvetica-Bold", color: "#1c1917", textAlign: "right" },
-  quoteLabel: { fontSize: 10, color: "#78716c", textAlign: "right", marginTop: 2 },
-  quoteNumber: { fontSize: 13, fontFamily: "Helvetica-Bold", color: "#d97706", textAlign: "right", marginTop: 1 },
+  header: { alignItems: "center", marginBottom: 16 },
+  logo: { width: 120, height: 120, objectFit: "contain" },
+  quoteNumber: { fontSize: 11, fontFamily: "Helvetica-Bold", color: "#d97706", textAlign: "center", marginTop: 8 },
 
   divider: { borderBottomWidth: 1, borderBottomColor: "#e7e5e4", marginBottom: 20 },
 
@@ -70,11 +68,7 @@ function QuotePdfDocument({ quote }: { quote: Quote }) {
         {/* Header */}
         <View style={s.header}>
           <Image src={logoUrl} style={s.logo} />
-          <View>
-            <Text style={s.businessName}>Franco's Eventos & Decoración</Text>
-            <Text style={s.quoteLabel}>Cotización</Text>
-            <Text style={s.quoteNumber}>#{String(quote.quoteNumber).padStart(4, "0")}</Text>
-          </View>
+          <Text style={s.quoteNumber}>Cotización #{String(quote.quoteNumber).padStart(4, "0")}</Text>
         </View>
 
         <View style={s.divider} />
@@ -150,24 +144,29 @@ function QuotePdfDocument({ quote }: { quote: Quote }) {
         </View>
 
         {/* Footer */}
-        <Text style={s.footer}>Franco's Eventos & Decoración — Cotización #{String(quote.quoteNumber).padStart(4, "0")}</Text>
+        <Text style={s.footer}>Cotización #{String(quote.quoteNumber).padStart(4, "0")}</Text>
 
       </Page>
     </Document>
   );
 }
 
-export async function downloadQuotePdf(quote: Quote) {
-  const defaultName = `cotizacion-${String(quote.quoteNumber).padStart(4, "0")}-${quote.clientName.replace(/\s+/g, "-").toLowerCase()}.pdf`;
+export async function downloadQuotePdf(quote: Quote): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const defaultName = `cotizacion-${String(quote.quoteNumber).padStart(4, "0")}-${quote.clientName.replace(/\s+/g, "-").toLowerCase()}.pdf`;
 
-  const filePath = await save({
-    defaultPath: defaultName,
-    filters: [{ name: "PDF", extensions: ["pdf"] }],
-  });
+    const filePath = await save({
+      defaultPath: defaultName,
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
 
-  if (!filePath) return; // usuario canceló
+    if (!filePath) return { ok: false }; // usuario canceló
 
-  const blob = await pdf(<QuotePdfDocument quote={quote} />).toBlob();
-  const buffer = await blob.arrayBuffer();
-  await writeFile(filePath, new Uint8Array(buffer));
+    const blob = await pdf(<QuotePdfDocument quote={quote} />).toBlob();
+    const buffer = await blob.arrayBuffer();
+    await writeFile(filePath, new Uint8Array(buffer));
+    return { ok: true };
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? "Error al generar el PDF" };
+  }
 }

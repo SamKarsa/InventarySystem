@@ -310,7 +310,7 @@ export default function InventoryPage() {
                   </td>
                   <td className="px-4 py-3.5 text-right font-medium text-stone-700">{item.stock}</td>
                   <td className="px-4 py-3.5 text-right font-medium text-stone-700 max-w-[120px] truncate">
-                    ${item.unitPrice.toLocaleString("es-CO")}
+                    ${item.unitPrice.toLocaleString("es-MX")}
                   </td>
                   <td className="px-4 py-3.5">
                     <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "inventory-app",
+  "productName": "Franco Eventos & Decoración",
   "version": "0.1.0",
   "identifier": "com.samue.inventory-app",
   "build": {
@@ -12,9 +12,9 @@
   "app": {
     "windows": [
       {
-        "title": "inventory-app",
-        "width": 800,
-        "height": 600
+        "title": "Franco Eventos & Decoración",
+        "width": 1100,
+        "height": 750
       }
     ],
     "security": {

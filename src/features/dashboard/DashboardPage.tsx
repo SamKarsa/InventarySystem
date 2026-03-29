@@ -12,6 +12,8 @@ const STATUS_STYLES = {
   finalizada: { label: "Finalizada", classes: "bg-violet-50 text-violet-700 ring-violet-200" },
 };
 
+const MXN = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+
 interface DashboardPageProps {
   onOpenQuote: (id: string) => void;
 }
@@ -35,18 +37,19 @@ export default function DashboardPage({ onOpenQuote }: DashboardPageProps) {
   }, []);
 
   // Métricas
-  const availableItems = items.filter((i) => i.status === "disponible").length;
+  const totalStock = items.reduce((sum, i) => sum + i.stock, 0);
+  const lowStockItems = items.filter((i) => i.stock > 0 && i.stock <= 3);
+  const outOfStockItems = items.filter((i) => i.stock === 0);
+
   const activeQuotes = quotes.filter((q) => q.status === "borrador" || q.status === "enviada");
   const confirmedEvents = quotes.filter((q) => q.status === "confirmada");
-  const totalBilled = quotes
-    .filter((q) => q.status === "finalizada")
-    .reduce((sum, q) => sum + calcTotal(q), 0);
+  const finalizedEvents = quotes.filter((q) => q.status === "finalizada");
+  const totalBilled = finalizedEvents.reduce((sum, q) => sum + calcTotal(q), 0);
 
-  // Próximos eventos — confirmados con fecha, ordenados ASC
+  // Próximos eventos — confirmados con fecha futura o hoy, ordenados ASC
   const upcomingEvents = confirmedEvents
     .filter((q) => q.eventDate)
     .sort((a, b) => (a.eventDate! > b.eventDate! ? 1 : -1));
-  const confirmedNoDate = confirmedEvents.filter((q) => !q.eventDate);
 
   // Actividad reciente — últimas 5 cotizaciones por updatedAt
   const recentQuotes = [...quotes]
@@ -55,7 +58,7 @@ export default function DashboardPage({ onOpenQuote }: DashboardPageProps) {
 
   function formatDate(iso?: string) {
     if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("es-CO", {
+    return new Date(iso).toLocaleDateString("es-MX", {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -64,7 +67,7 @@ export default function DashboardPage({ onOpenQuote }: DashboardPageProps) {
 
   function daysUntil(iso: string) {
     const diff = Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
-    if (diff < 0) return "Vencido";
+    if (diff < 0) return "Pasado";
     if (diff === 0) return "Hoy";
     if (diff === 1) return "Mañana";
     return `En ${diff} días`;
@@ -89,8 +92,8 @@ export default function DashboardPage({ onOpenQuote }: DashboardPageProps) {
       <div className="grid grid-cols-4 gap-4">
         <div className="bg-white rounded-xl border border-stone-100 px-5 py-4 flex flex-col gap-1">
           <p className="text-xs text-stone-400 uppercase tracking-wide font-semibold">Inventario</p>
-          <p className="text-2xl font-bold text-stone-800">{availableItems}</p>
-          <p className="text-xs text-stone-400">disponibles de {items.length} items</p>
+          <p className="text-2xl font-bold text-stone-800">{items.length}</p>
+          <p className="text-xs text-stone-400">{totalStock} unidades en stock</p>
         </div>
 
         <div className="bg-white rounded-xl border border-stone-100 px-5 py-4 flex flex-col gap-1">
@@ -105,17 +108,36 @@ export default function DashboardPage({ onOpenQuote }: DashboardPageProps) {
         <div className="bg-white rounded-xl border border-stone-100 px-5 py-4 flex flex-col gap-1">
           <p className="text-xs text-stone-400 uppercase tracking-wide font-semibold">Eventos confirmados</p>
           <p className="text-2xl font-bold text-emerald-600">{confirmedEvents.length}</p>
-          <p className="text-xs text-stone-400">en curso o por realizar</p>
+          <p className="text-xs text-stone-400">por realizar</p>
         </div>
 
         <div className="bg-white rounded-xl border border-stone-100 px-5 py-4 flex flex-col gap-1">
           <p className="text-xs text-stone-400 uppercase tracking-wide font-semibold">Total facturado</p>
-          <p className="text-2xl font-bold text-stone-800">${totalBilled.toLocaleString("es-CO")}</p>
+          <p className="text-2xl font-bold text-stone-800">{MXN(totalBilled)}</p>
           <p className="text-xs text-stone-400">
-            {quotes.filter((q) => q.status === "finalizada").length} eventos finalizados
+            {finalizedEvents.length} {finalizedEvents.length === 1 ? "evento finalizado" : "eventos finalizados"}
           </p>
         </div>
       </div>
+
+      {/* Alertas de stock bajo */}
+      {(lowStockItems.length > 0 || outOfStockItems.length > 0) && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-5 py-3.5 flex items-center gap-3">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500 shrink-0">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <div className="text-sm text-amber-800">
+            {outOfStockItems.length > 0 && (
+              <span className="font-medium">{outOfStockItems.length} {outOfStockItems.length === 1 ? "item sin stock" : "items sin stock"}</span>
+            )}
+            {outOfStockItems.length > 0 && lowStockItems.length > 0 && " · "}
+            {lowStockItems.length > 0 && (
+              <span>{lowStockItems.length} con stock bajo (≤3)</span>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-4">
 
@@ -125,13 +147,13 @@ export default function DashboardPage({ onOpenQuote }: DashboardPageProps) {
             <h2 className="text-sm font-semibold text-stone-700">Próximos eventos</h2>
           </div>
 
-          {confirmedEvents.length === 0 ? (
+          {upcomingEvents.length === 0 ? (
             <div className="flex items-center justify-center py-10 text-stone-400 text-sm">
               No hay eventos confirmados
             </div>
           ) : (
             <div className="flex flex-col divide-y divide-stone-50">
-              {[...upcomingEvents, ...confirmedNoDate].map((q) => (
+              {upcomingEvents.map((q) => (
                 <button
                   key={q.id}
                   onClick={() => onOpenQuote(q.id)}
@@ -141,14 +163,15 @@ export default function DashboardPage({ onOpenQuote }: DashboardPageProps) {
                     <p className="text-sm font-medium text-stone-800 truncate">{q.clientName}</p>
                     <p className="text-xs text-stone-400">
                       #{String(q.quoteNumber).padStart(4, "0")} · {formatDate(q.eventDate)}
+                      {q.eventType && ` · ${q.eventType}`}
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0 ml-3">
                     <span className="text-sm font-semibold text-stone-700">
-                      ${calcTotal(q).toLocaleString("es-CO")}
+                      {MXN(calcTotal(q))}
                     </span>
                     {q.eventDate && (
-                      <span className={`text-[10px] font-medium ${daysUntil(q.eventDate) === "Vencido" ? "text-red-400" : daysUntil(q.eventDate) === "Hoy" ? "text-amber-500" : "text-stone-400"}`}>
+                      <span className={`text-[10px] font-medium ${daysUntil(q.eventDate) === "Pasado" ? "text-red-400" : daysUntil(q.eventDate) === "Hoy" ? "text-amber-500" : "text-stone-400"}`}>
                         {daysUntil(q.eventDate)}
                       </span>
                     )}
